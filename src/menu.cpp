@@ -59,10 +59,18 @@ void Menu::Animation::step()
 	if (curr == 0) {
 		ERROR("Computing step past animation end\n");
 	} else if (curr < 0) {
+#ifdef PLATFORM_X8
+		const int v = (1 << 16) / 6;
+#else
 		const int v = ((1 << 16) - curr) / 32;
+#endif
 		curr = std::min(0, curr + v);
 	} else {
+#ifdef PLATFORM_X8
+		const int v = (1 << 16) / 6;
+#else
 		const int v = ((1 << 16) + curr) / 32;
+#endif
 		curr = std::max(0, curr - v);
 	}
 }
@@ -337,12 +345,18 @@ vector<unique_ptr<Link>> *Menu::sectionLinks(int i)
 }
 
 void Menu::decSectionIndex() {
+#ifndef PLATFORM_X8
+	// On X8 the animated full-screen slide costs too many software-rotated
+	// frames; switch sections immediately instead.
 	sectionAnimation.adjust(-1 << 16);
+#endif
 	setSectionIndex(iSection - 1);
 }
 
 void Menu::incSectionIndex() {
+#ifndef PLATFORM_X8
 	sectionAnimation.adjust(1 << 16);
+#endif
 	setSectionIndex(iSection + 1);
 }
 

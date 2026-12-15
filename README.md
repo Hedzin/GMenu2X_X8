@@ -27,6 +27,9 @@ Work in progress. Implemented in branch `x8-port`:
   (`iconSize`, `sectionIconSize`, scaled link sizes, description above bar);
 - X8 evdev input resets the screen blank timer; `backlightTimeout=0` in the
   default X8 config until backlight control is implemented;
+- faster software rotation via tiled transpose (benchmark on X8: 375 ms →
+  56 ms per 800×480 flip) and instant section switching on X8 (the original
+  ~110-frame slide animation was unusably slow on the ARM926);
 - deployed and tested on X8 hardware (kernel 6.12 #27): GMenu2X runs from
   `/mnt/gmenu2x/gmenu2x`, renders the 800×480 UI rotated correctly and
   updates continuously.

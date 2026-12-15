@@ -348,20 +348,33 @@ static void rotateX8(const SDL_Surface *src, SDL_Surface *dst)
 	const int srcBpp = src->format->BytesPerPixel;
 	const int dstBpp = dst->format->BytesPerPixel;
 	if (srcBpp == 4 && dstBpp == 4) {
+		const int srcW = src->w;
+		const int srcH = src->h;
 		const int dstH = dst->h;
-		const int dstW = dst->w;
-		const int srcPitch = src->pitch;
-		const int dstPitch = dst->pitch;
-		const Uint8 *srcPixels = static_cast<const Uint8 *>(src->pixels);
-		Uint8 *dstPixels = static_cast<Uint8 *>(dst->pixels);
+		const int srcPitch = src->pitch / 4;
+		const int dstPitch = dst->pitch / 4;
+		const Uint32 * __restrict__ srcPixels =
+			static_cast<const Uint32 *>(src->pixels);
+		Uint32 * __restrict__ dstPixels =
+			static_cast<Uint32 *>(dst->pixels);
 
-		for (int py = 0; py < dstH; py++) {
-			const int lx = dstH - 1 - py;
-			Uint32 *dstRow = reinterpret_cast<Uint32 *>(dstPixels + py * dstPitch);
-			const Uint8 *srcCol = srcPixels + lx * 4;
-			for (int px = 0; px < dstW; px++) {
-				dstRow[px] = *reinterpret_cast<const Uint32 *>(
-						srcCol + px * srcPitch);
+		// Tiled transpose keeps both source and destination accesses inside
+		// small cache-friendly blocks (the old column-major loop thrashed the
+		// ARM926 caches and took hundreds of ms per 800x480 flip).
+		const int tile = 32;
+		for (int lx0 = 0; lx0 < srcW; lx0 += tile) {
+			const int lx1 = min(lx0 + tile, srcW);
+			for (int ly0 = 0; ly0 < srcH; ly0 += tile) {
+				const int ly1 = min(ly0 + tile, srcH);
+				for (int lx = lx0; lx < lx1; lx++) {
+					Uint32 * __restrict__ dstRow =
+						dstPixels + (dstH - 1 - lx) * dstPitch;
+					const Uint32 * __restrict__ srcCol =
+						srcPixels + lx;
+					for (int ly = ly0; ly < ly1; ly++) {
+						dstRow[ly] = srcCol[ly * srcPitch];
+					}
+				}
 			}
 		}
 	} else {
