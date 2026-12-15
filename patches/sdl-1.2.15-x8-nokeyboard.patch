@@ -1,0 +1,32 @@
+--- /root/x8-build/src/SDL-1.2.15-orig/src/video/fbcon/SDL_fbvideo.c	2012-01-19 09:30:06.000000000 +0300
++++ src/video/fbcon/SDL_fbvideo.c	2026-12-15 22:28:48.330988971 +0300
+@@ -792,10 +792,14 @@
+ 		} 
+ 	}
+ 
+-	/* Enable mouse and keyboard support */
+-	if ( FB_OpenKeyboard(this) < 0 ) {
+-		FB_VideoQuit(this);
+-		return(-1);
++	/* Enable mouse and keyboard support.
++	 * X8: SDL_NOKEYBOARD avoids VT_OPENQRY/VT_ACTIVATE/VT_WAITACTIVE;
++	 * input is handled directly through evdev by GMenu2X. */
++	if ( SDL_getenv("SDL_NOKEYBOARD") == NULL ) {
++		if ( FB_OpenKeyboard(this) < 0 ) {
++			FB_VideoQuit(this);
++			return(-1);
++		}
+ 	}
+ 	if ( FB_OpenMouse(this) < 0 ) {
+ 		const char *sdl_nomouse;
+--- /root/x8-build/src/SDL-1.2.15-orig/src/video/fbcon/SDL_fbevents.c	2012-01-19 09:30:06.000000000 +0300
++++ src/video/fbcon/SDL_fbevents.c	2026-12-15 22:29:59.720964283 +0300
+@@ -212,7 +212,7 @@
+ 		/* Prevent switching the virtual terminal */
+ 		ioctl(keyboard_fd, VT_LOCKSWITCH, 1);
+ 	}
+-	return(keyboard_fd);
++	return 0;
+ }
+ 
+ void FB_LeaveGraphicsMode(_THIS)

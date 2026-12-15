@@ -42,6 +42,7 @@ Link::Link(GMenu2X& gmenu2x, Action action)
 	edited = false;
 	iconPath = gmenu2x.sc.getSkinFilePath("icons/generic.png");
 	iconX = 0;
+	iconW = iconH = 32;
 	padding = 0;
 
 	updateSurfaces();
@@ -51,9 +52,11 @@ void Link::paint() {
 	Surface& s = *gmenu2x.s;
 
 	if (iconSurface) {
-		iconSurface->blit(s, iconX, rect.y+padding, 32,32);
+		iconSurface->blit(s, iconX, rect.y + padding, iconW, iconH);
 	}
-	gmenu2x.font->write(s, getTitle(), iconX+16, rect.y + gmenu2x.skinConfInt["linkHeight"]-padding, Font::HAlignCenter, Font::VAlignBottom);
+	gmenu2x.font->write(s, getTitle(), rect.x + rect.w / 2,
+			rect.y + rect.h - padding,
+			Font::HAlignCenter, Font::VAlignBottom);
 }
 
 void Link::paintHover() {
@@ -68,6 +71,7 @@ void Link::paintHover() {
 void Link::updateSurfaces()
 {
 	iconSurface = gmenu2x.sc[getIconPath()];
+	recalcCoordinates();
 }
 
 const string &Link::getTitle() {
@@ -146,8 +150,13 @@ void Link::setPosition(int x, int y) {
 }
 
 void Link::recalcCoordinates() {
-	iconX = rect.x+(rect.w-32)/2;
-	padding = (gmenu2x.skinConfInt["linkHeight"] - 32 - gmenu2x.font->getLineSpacing()) / 3;
+	iconW = iconSurface ? iconSurface->width() : 32;
+	iconH = iconSurface ? iconSurface->height() : 32;
+	if (iconW > static_cast<uint>(rect.w)) iconW = rect.w;
+	if (iconH > static_cast<uint>(rect.h)) iconH = rect.h;
+	iconX = rect.x + (rect.w - iconW) / 2;
+	int freeSpace = rect.h - iconH - gmenu2x.font->getLineSpacing();
+	padding = freeSpace > 0 ? freeSpace / 3 : 0;
 }
 
 void Link::run() {

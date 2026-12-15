@@ -205,7 +205,9 @@ void Menu::paint(Surface &s) {
 
 	// Paint section headers.
 	s.box(width / 2  - linkWidth / 2, 0, linkWidth, topBarHeight, selectionBgColor);
-	const uint sectionLinkPadding = (topBarHeight - 32 - font.getLineSpacing()) / 3;
+	const int sectionIconSize = skinConfInt["sectionIconSize"];
+	const int sectionLinkPadding = max(1,
+			(topBarHeight - sectionIconSize - font.getLineSpacing()) / 3);
 	const uint numSections = sections.size();
 	for (int i = leftSection; i <= rightSection; i++) {
 		uint j = (centerSection + numSections + i) % numSections;
@@ -221,12 +223,19 @@ void Menu::paint(Surface &s) {
 			int t = sectionDelta < 0 ? sectionDelta + linkWidth : sectionDelta;
 			x += (((t * t) / linkWidth) * t) / linkWidth;
 		}
-		icon->blit(s, x - 16, sectionLinkPadding, 32, 32);
+		const int iconW = icon->width();
+		const int iconH = icon->height();
+		icon->blit(s, x - iconW / 2,
+				sectionLinkPadding + max(0, (sectionIconSize - iconH) / 2),
+				iconW, iconH);
 		font.write(s, sections[j], x, topBarHeight - sectionLinkPadding,
 				Font::HAlignCenter, Font::VAlignBottom);
 	}
-	sc.skinRes("imgs/section-l.png")->blit(s, 0, 0);
-	sc.skinRes("imgs/section-r.png")->blit(s, width - 10, 0);
+	Surface *secL = sc.skinRes("imgs/section-l.png");
+	Surface *secR = sc.skinRes("imgs/section-r.png");
+	if (secL) secL->blit(s, 5, (topBarHeight - secL->height()) / 2);
+	if (secR) secR->blit(s, width - 5 - secR->width(),
+			(topBarHeight - secR->height()) / 2);
 
 	auto& sectionLinks = links[iSection];
 	auto numLinks = sectionLinks.size();
@@ -254,9 +263,15 @@ void Menu::paint(Surface &s) {
 	}
 
 	if (selLink()) {
+#ifdef PLATFORM_X8
+		font.write(s, selLink()->getDescription(),
+				width / 2, height - bottomBarHeight - 2,
+				Font::HAlignCenter, Font::VAlignBottom);
+#else
 		font.write(s, selLink()->getDescription(),
 				width / 2, height - bottomBarHeight + 2,
 				Font::HAlignCenter, Font::VAlignBottom);
+#endif
 	}
 
 	LinkApp *linkApp = selLinkApp();

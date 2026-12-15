@@ -19,12 +19,28 @@ Work in progress. Implemented in branch `x8-port`:
 - battery status from `/sys/class/power_supply/x8-battery`;
 - dynamic keyboard/selector coordinates for 800×480 and font fallback/size;
 - software rotation 800×480 → native 480×800 panel in `OutputSurface`
-  (same direction as `fbcon=rotate:3`), with `SDL_NOMOUSE=1` for fbcon;
-- deployed and smoke-tested on X8 hardware (kernel 6.12 #27): GMenu2X runs
-  from `/mnt/gmenu2x/gmenu2x`, renders the 800×480 skin rotated correctly.
+  (same direction as `fbcon=rotate:3`), with `SDL_NOMOUSE=1` and
+  `SDL_NOKEYBOARD=1` for fbcon;
+- refreshed 800×480 skin: `x8-gradient.png` wallpaper, 64×64 app icons,
+  40×40 section icons, 140×112 link cells, 64px top bar, 34px bottom bar,
+  rounded selection highlight, L/R section hints; layout adapted for X8
+  (`iconSize`, `sectionIconSize`, scaled link sizes, description above bar);
+- X8 evdev input resets the screen blank timer; `backlightTimeout=0` in the
+  default X8 config until backlight control is implemented;
+- deployed and tested on X8 hardware (kernel 6.12 #27): GMenu2X runs from
+  `/mnt/gmenu2x/gmenu2x`, renders the 800×480 UI rotated correctly and
+  updates continuously.
+
+**SDL 1.2.15 X8 patch:** apply
+`patches/sdl-1.2.15-x8-nokeyboard.patch` before building SDL. It makes
+`SDL_NOKEYBOARD=1` skip `FB_OpenKeyboard()` (avoiding `VT_OPENQRY` /
+`VT_ACTIVATE` / `VT_WAITACTIVE`, which can block or fail when no console
+switch is available) and lets `FB_EnterGraphicsMode()` return success without
+a keyboard fd. GMenu2X sets `SDL_NOKEYBOARD=1` on `PLATFORM_X8` because input
+is read directly from `/dev/input/event*` (`x8-input`).
 
 Still to do: physical button verification, backlight brightness/poweroff sysfs
-integration, skin scaling/redraw, buildroot integration, PWM/audio.
+integration, buildroot integration, PWM/audio.
 
 Build on PC/WSL:
 

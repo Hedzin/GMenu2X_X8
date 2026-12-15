@@ -145,6 +145,9 @@ static void set_handler(int signal, void (*handler)(int))
 }
 
 int main(int /*argc*/, char * /*argv*/[]) {
+#ifdef PLATFORM_X8
+	setvbuf(stdout, nullptr, _IOLBF, 0);
+#endif
 	INFO("---- GMenu2X starting ----\n");
 
 	set_handler(SIGINT, &quit_all);
@@ -255,8 +258,10 @@ GMenu2X::GMenu2X()
 	 */
 	setenv("SDL_FBCON_DONT_CLEAR", "1", 0);
 #ifdef PLATFORM_X8
-	// The X8 has no mouse; input is handled directly through evdev.
+	// The X8 has no mouse and uses direct evdev input; avoid SDL fbcon
+	// attempting mouse open and VT switching (VT_WAITACTIVE can block).
 	setenv("SDL_NOMOUSE", "1", 0);
+	setenv("SDL_NOKEYBOARD", "1", 0);
 #endif
 
 	if( SDL_Init(SDL_INIT_TIMER) < 0) {
@@ -856,8 +861,14 @@ void GMenu2X::setSkin(const string &skin, bool setWallpaper) {
 
 	evalIntConf(skinConfInt, "topBarHeight", 50, 32, 120);
 	evalIntConf(skinConfInt, "bottomBarHeight", 20, 20, 120);
-	evalIntConf(skinConfInt, "linkHeight", 50, 32, 120);
-	evalIntConf(skinConfInt, "linkWidth", 80, 32, 120);
+	evalIntConf(skinConfInt, "linkHeight", 50, 32, 160);
+	evalIntConf(skinConfInt, "linkWidth", 80, 32, 200);
+	evalIntConf(skinConfInt, "iconSize", 32, 16, 128);
+	evalIntConf(skinConfInt, "sectionIconSize", 32, 16, 96);
+
+	const int bottomBarHeight = skinConfInt["bottomBarHeight"];
+	bottomBarIconY = resY - (bottomBarHeight + 16) / 2;
+	bottomBarTextY = resY - bottomBarHeight / 2;
 
 	if (menu != NULL) menu->skinUpdated();
 

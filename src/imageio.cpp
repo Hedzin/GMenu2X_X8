@@ -117,6 +117,9 @@ SDL_Surface *loadPNG(const std::string &path, bool loadAlpha) {
 		png_set_bgr(png); // BGRA in memory becomes ARGB in register
 	}
 
+	// Enable proper handling of interlaced PNGs.
+	png_set_interlace_handling(png);
+
 	// Update the image info to the post-conversion state.
 	png_read_update_info(png, info);
 	png_get_IHDR(

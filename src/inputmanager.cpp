@@ -102,6 +102,8 @@ InputManager::InputManager(GMenu2X& gmenu2x, PowerSaver& powerSaver)
 	x8InputFd = openX8Input();
 	if (x8InputFd < 0)
 		WARNING("X8: unable to open evdev input device\n");
+	else
+		INFO("X8: opened evdev input fd %d\n", x8InputFd);
 #endif
 #ifndef SDL_JOYSTICK_DISABLED
 	int i;
@@ -196,22 +198,26 @@ bool InputManager::pollX8Button(Button *button) {
 	while (read(x8InputFd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
 		if (ev.type != EV_KEY || (ev.value != 1 && ev.value != 2))
 			continue;
+		Button mapped;
 		switch (ev.code) {
-			case KEY_UP:     *button = UP; return true;
-			case KEY_DOWN:   *button = DOWN; return true;
-			case KEY_LEFT:   *button = LEFT; return true;
-			case KEY_RIGHT:  *button = RIGHT; return true;
-			case BTN_A:      *button = ACCEPT; return true;
-			case BTN_B:      *button = CANCEL; return true;
-			case BTN_X:      *button = MENU; return true;
-			case BTN_Y:      *button = SETTINGS; return true;
-			case BTN_TL:     *button = ALTLEFT; return true;
-			case BTN_TR:     *button = ALTRIGHT; return true;
-			case BTN_SELECT: *button = MENU; return true;
-			case BTN_START:  *button = SETTINGS; return true;
-			case BTN_MODE:   *button = MENU; return true;
-			default: break;
+			case KEY_UP:     mapped = UP; break;
+			case KEY_DOWN:   mapped = DOWN; break;
+			case KEY_LEFT:   mapped = LEFT; break;
+			case KEY_RIGHT:  mapped = RIGHT; break;
+			case BTN_A:      mapped = ACCEPT; break;
+			case BTN_B:      mapped = CANCEL; break;
+			case BTN_X:      mapped = MENU; break;
+			case BTN_Y:      mapped = SETTINGS; break;
+			case BTN_TL:     mapped = ALTLEFT; break;
+			case BTN_TR:     mapped = ALTRIGHT; break;
+			case BTN_SELECT: mapped = MENU; break;
+			case BTN_START:  mapped = SETTINGS; break;
+			case BTN_MODE:   mapped = MENU; break;
+			default: continue;
 		}
+		INFO("X8: evdev code %u -> button %d\n", ev.code, (int)mapped);
+		*button = mapped;
+		return true;
 	}
 	return false;
 }
@@ -251,16 +257,21 @@ bool InputManager::getButton(Button *button, bool wait) {
 #endif
 
 #ifdef PLATFORM_X8
-	if (pollX8Button(button))
+	if (pollX8Button(button)) {
+		if (wait)
+			powerSaver.resetScreenTimer();
 		return true;
+	}
 #endif
 
 	SDL_Event event;
 #ifdef PLATFORM_X8
 	if (wait) {
 		while (!SDL_PollEvent(&event)) {
-			if (pollX8Button(button))
+			if (pollX8Button(button)) {
+				powerSaver.resetScreenTimer();
 				return true;
+			}
 			usleep(10000);
 		}
 	} else if (!SDL_PollEvent(&event)) {

@@ -78,7 +78,7 @@ private:
 	Action action;
 
 	SDL_Rect rect;
-	uint iconX, padding;
+	uint iconX, iconW, iconH, padding;
 	int lastTick;
 };
 
