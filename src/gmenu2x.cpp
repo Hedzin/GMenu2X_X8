@@ -254,6 +254,10 @@ GMenu2X::GMenu2X()
 	 * 			/opendingux-2010.11/package/sdl/sdl-fbcon-clear-onexit.patch
 	 */
 	setenv("SDL_FBCON_DONT_CLEAR", "1", 0);
+#ifdef PLATFORM_X8
+	// The X8 has no mouse; input is handled directly through evdev.
+	setenv("SDL_NOMOUSE", "1", 0);
+#endif
 
 	if( SDL_Init(SDL_INIT_TIMER) < 0) {
 		ERROR("Could not initialize SDL: %s\n", SDL_GetError());

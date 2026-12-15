@@ -335,15 +335,122 @@ void OffscreenSurface::convertToDisplayFormat() {
 
 // OutputSurface:
 
+#ifdef PLATFORM_X8
+// The X8 panel is a native 480x800 portrait device. GMenu2X renders an
+// 800x480 landscape image, which is rotated by software on every flip using
+// the same direction as fbcon=rotate:3 (90 degrees counter-clockwise):
+//   logical (lx, ly) -> panel (ly, 799 - lx)
+static void rotateX8(const SDL_Surface *src, SDL_Surface *dst)
+{
+	assert(src && dst);
+	assert(src->w == dst->h && src->h == dst->w);
+
+	const int srcBpp = src->format->BytesPerPixel;
+	const int dstBpp = dst->format->BytesPerPixel;
+	if (srcBpp == 4 && dstBpp == 4) {
+		const int dstH = dst->h;
+		const int dstW = dst->w;
+		const int srcPitch = src->pitch;
+		const int dstPitch = dst->pitch;
+		const Uint8 *srcPixels = static_cast<const Uint8 *>(src->pixels);
+		Uint8 *dstPixels = static_cast<Uint8 *>(dst->pixels);
+
+		for (int py = 0; py < dstH; py++) {
+			const int lx = dstH - 1 - py;
+			Uint32 *dstRow = reinterpret_cast<Uint32 *>(dstPixels + py * dstPitch);
+			const Uint8 *srcCol = srcPixels + lx * 4;
+			for (int px = 0; px < dstW; px++) {
+				dstRow[px] = *reinterpret_cast<const Uint32 *>(
+						srcCol + px * srcPitch);
+			}
+		}
+	} else {
+		const int dstH = dst->h;
+		const int dstW = dst->w;
+		const Uint8 *srcPixels = static_cast<const Uint8 *>(src->pixels);
+		Uint8 *dstPixels = static_cast<Uint8 *>(dst->pixels);
+
+		for (int py = 0; py < dstH; py++) {
+			const int lx = dstH - 1 - py;
+			Uint8 *dstRow = dstPixels + py * dst->pitch;
+			const Uint8 *srcCol = srcPixels + lx * srcBpp;
+			for (int px = 0; px < dstW; px++) {
+				const Uint8 *srcPixel = srcCol + px * src->pitch;
+				for (int b = 0; b < dstBpp; b++) {
+					dstRow[px * dstBpp + b] =
+						b < srcBpp ? srcPixel[b] : 0;
+				}
+			}
+		}
+	}
+}
+#endif
+
+OutputSurface::~OutputSurface() {
+#ifdef PLATFORM_X8
+	if (display) {
+		SDL_FreeSurface(raw);
+	}
+#endif
+}
+
 unique_ptr<OutputSurface> OutputSurface::open(
 		int width, int height, int bitsPerPixel)
 {
 	SDL_ShowCursor(SDL_DISABLE);
+#ifdef PLATFORM_X8
+	const int panelWidth = 480;
+	const int panelHeight = 800;
+	if (width == panelHeight && height == panelWidth) {
+		// Request the native panel mode and draw into a landscape shadow surface.
+		SDL_Surface *video = SDL_SetVideoMode(
+			panelWidth, panelHeight, bitsPerPixel, SDL_SWSURFACE);
+		if (!video) {
+			ERROR("Unable to set X8 video mode %dx%dx%d: %s\n",
+					panelWidth, panelHeight, bitsPerPixel, SDL_GetError());
+			return nullptr;
+		}
+		SDL_Surface *raw = SDL_CreateRGBSurface(
+			SDL_SWSURFACE, width, height, video->format->BitsPerPixel,
+			video->format->Rmask, video->format->Gmask,
+			video->format->Bmask, video->format->Amask);
+		if (!raw) {
+			ERROR("Unable to create X8 shadow surface %dx%d: %s\n",
+					width, height, SDL_GetError());
+			return nullptr;
+		}
+		SDL_FillRect(raw, nullptr, 0);
+		return unique_ptr<OutputSurface>(new OutputSurface(raw, video));
+	}
+	// Portrait/native mode: render directly without software rotation.
+	SDL_Surface *raw = SDL_SetVideoMode(
+		width, height, bitsPerPixel, SDL_SWSURFACE);
+	return unique_ptr<OutputSurface>(raw ? new OutputSurface(raw) : nullptr);
+#else
 	SDL_Surface *raw = SDL_SetVideoMode(
 		width, height, bitsPerPixel, SDL_HWSURFACE | SDL_DOUBLEBUF);
 	return unique_ptr<OutputSurface>(raw ? new OutputSurface(raw) : nullptr);
+#endif
 }
 
 void OutputSurface::flip() {
+#ifdef PLATFORM_X8
+	if (!display) {
+		SDL_Flip(raw);
+		return;
+	}
+	if (SDL_MUSTLOCK(raw) && SDL_LockSurface(raw) < 0) {
+		return;
+	}
+	if (SDL_MUSTLOCK(display) && SDL_LockSurface(display) < 0) {
+		if (SDL_MUSTLOCK(raw)) SDL_UnlockSurface(raw);
+		return;
+	}
+	rotateX8(raw, display);
+	if (SDL_MUSTLOCK(display)) SDL_UnlockSurface(display);
+	if (SDL_MUSTLOCK(raw)) SDL_UnlockSurface(raw);
+	SDL_Flip(display);
+#else
 	SDL_Flip(raw);
+#endif
 }

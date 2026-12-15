@@ -143,9 +143,16 @@ public:
 	 * acquires a new buffer to draw into.
 	 */
 	void flip();
+	~OutputSurface();
 
 private:
-	OutputSurface(SDL_Surface *raw) : Surface(raw) {}
+	OutputSurface(SDL_Surface *raw, SDL_Surface *display = nullptr)
+		: Surface(raw), display(display) {}
+
+	// On X8, raw is an off-screen landscape surface and display is the native
+	// portrait fbdev surface. On other platforms display is nullptr and raw is
+	// the SDL video surface itself.
+	SDL_Surface *display;
 };
 
 #endif
