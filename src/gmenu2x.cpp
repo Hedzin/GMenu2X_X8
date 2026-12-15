@@ -59,6 +59,8 @@
 
 #include <sys/statvfs.h>
 #include <errno.h>
+#include <limits.h>
+#include <cstring>
 
 #ifdef PLATFORM_PANDORA
 //#include <pnd_container.h>
@@ -88,6 +90,8 @@ using namespace std;
 const char *CARD_ROOT = _CARD_ROOT;
 #elif defined(PLATFORM_A320) || defined(PLATFORM_GCW0)
 const char *CARD_ROOT = "/media";
+#elif defined(PLATFORM_X8)
+const char *CARD_ROOT = "/mnt";
 #else
 const char *CARD_ROOT = "/card";
 #endif
@@ -147,6 +151,21 @@ int main(int /*argc*/, char * /*argv*/[]) {
 	set_handler(SIGSEGV, &quit_all);
 	set_handler(SIGTERM, &quit_all);
 
+#ifdef PLATFORM_X8
+	char exe[PATH_MAX];
+	ssize_t exelen = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+	if (exelen > 0) {
+		exe[exelen] = '\0';
+		char *slash = strrchr(exe, '/');
+		if (slash)
+			*slash = '\0';
+		gmenu2x_home = exe[0] ? exe : ".";
+	} else {
+		char cwd[PATH_MAX];
+		gmenu2x_home = getcwd(cwd, sizeof(cwd)) ? cwd : ".";
+	}
+	INFO("GMenu2X home: %s\n", gmenu2x_home.c_str());
+#else
 	char *home = getenv("HOME");
 	if (home == NULL) {
 		ERROR("Unable to find gmenu2x home directory. The $HOME variable is not defined.\n");
@@ -158,6 +177,7 @@ int main(int /*argc*/, char * /*argv*/[]) {
 		ERROR("Unable to create gmenu2x home directory.\n");
 		return 1;
 	}
+#endif
 
 	DEBUG("Home path: %s.\n", gmenu2x_home.c_str());
 
@@ -363,15 +383,15 @@ void GMenu2X::initBG() {
 
 void GMenu2X::initFont() {
 	string path = skinConfStr["font"];
+	unsigned int size = skinConfInt["fontsize"];
+	if (!size)
+		size = 12;
 	if (!path.empty()) {
-		unsigned int size = skinConfInt["fontsize"];
-		if (!size)
-			size = 12;
 		if (path.substr(0,5)=="skin:")
 			path = sc.getSkinFilePath(path.substr(5, path.length()));
 		font.reset(new Font(path, size));
 	} else {
-		font = Font::defaultFont();
+		font = Font::defaultFont(size);
 	}
 }
 

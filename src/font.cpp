@@ -15,9 +15,21 @@
 
 using namespace std;
 
-unique_ptr<Font> Font::defaultFont()
+unique_ptr<Font> Font::defaultFont(unsigned int size)
 {
-	return unique_ptr<Font>(new Font(TTF_FONT, TTF_FONT_SIZE));
+	static const char *fallback_fonts[] = {
+		"/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
+		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+		"/usr/share/fonts/truetype/ttf-dejavu/DejaVuSans.ttf",
+		"/usr/share/fonts/TTF/DejaVuSans.ttf",
+		"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+		NULL
+	};
+	for (int i = 0; fallback_fonts[i] != NULL; i++) {
+		if (fileExists(fallback_fonts[i]))
+			return unique_ptr<Font>(new Font(fallback_fonts[i], size));
+	}
+	return unique_ptr<Font>(new Font(TTF_FONT, size));
 }
 
 Font::Font(const std::string &path, unsigned int size)

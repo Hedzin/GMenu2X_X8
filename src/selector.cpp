@@ -117,17 +117,17 @@ int Selector::exec(int startSelection) {
 				string path = screendir + trimExtension(fl[selected]) + ".png";
 				auto screenshot = OffscreenSurface::loadImage(path, false);
 				if (screenshot) {
-					screenshot->blitRight(s, 320, 0, 320, 240, 128u);
+					screenshot->blitRight(s, gmenu2x.resX, 0, 320, 240, 128u);
 				}
 			}
 
 			//Selection
 			int iY = top + (selected - firstElement) * lineHeight;
 			if (selected<fl.size())
-				s.box(1, iY, 309, lineHeight, gmenu2x.skinConfColors[COLOR_SELECTION_BG]);
+				s.box(1, iY, gmenu2x.resX - 11, lineHeight, gmenu2x.skinConfColors[COLOR_SELECTION_BG]);
 
 			//Files & Dirs
-			s.setClipRect(0, top, 311, height);
+			s.setClipRect(0, top, gmenu2x.resX - 9, height);
 			for (unsigned int i = firstElement;
 					i < fl.size() && i < firstElement + nb_elements; i++) {
 				iY = top + (i - firstElement) * lineHeight;

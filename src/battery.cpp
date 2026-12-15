@@ -4,6 +4,7 @@
 
 #include <SDL.h>
 #include <cstdio>
+#include <cstring>
 #include <sstream>
 
 
@@ -17,7 +18,19 @@ static unsigned short getBatteryLevel()
 {
 	FILE *batteryHandle = NULL, *usbHandle = NULL;
 
-#if defined(PLATFORM_A320) || defined(PLATFORM_GCW0) || defined(PLATFORM_NANONOTE)
+#if defined(PLATFORM_X8)
+	usbHandle = fopen("/sys/class/power_supply/x8-battery/status", "r");
+	if (usbHandle) {
+		char status[32] = {0};
+		bool charging = fscanf(usbHandle, "%31s", status) == 1
+				&& (strcmp(status, "Charging") == 0
+					|| strcmp(status, "Full") == 0);
+		fclose(usbHandle);
+		usbHandle = NULL;
+		if (charging)
+			return 6;
+	}
+#elif defined(PLATFORM_A320) || defined(PLATFORM_GCW0) || defined(PLATFORM_NANONOTE)
 	usbHandle = fopen("/sys/class/power_supply/usb/online", "r");
 #endif
 	if (usbHandle) {
@@ -28,7 +41,9 @@ static unsigned short getBatteryLevel()
 			return 6;
 	}
 
-#if defined(PLATFORM_A320) || defined(PLATFORM_GCW0) || defined(PLATFORM_NANONOTE)
+#if defined(PLATFORM_X8)
+	batteryHandle = fopen("/sys/class/power_supply/x8-battery/capacity", "r");
+#elif defined(PLATFORM_A320) || defined(PLATFORM_GCW0) || defined(PLATFORM_NANONOTE)
 	batteryHandle = fopen("/sys/class/power_supply/battery/capacity", "r");
 #endif
 	if (batteryHandle) {

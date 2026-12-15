@@ -87,6 +87,10 @@ private:
 	PowerSaver& powerSaver;
 
 	ButtonMapEntry buttonMap[BUTTON_TYPE_SIZE];
+#ifdef PLATFORM_X8
+	int x8InputFd;
+	bool pollX8Button(Button *button);
+#endif
 #ifndef SDL_JOYSTICK_DISABLED
 	std::vector<Joystick> joysticks;
 

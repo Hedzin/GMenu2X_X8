@@ -23,7 +23,7 @@ public:
 	/**
 	 * Returns a newly created Font object for the default font.
 	 */
-	static std::unique_ptr<Font> defaultFont();
+	static std::unique_ptr<Font> defaultFont(unsigned int size = 12);
 
 	Font(const std::string &path, unsigned int size);
 	~Font();

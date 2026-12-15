@@ -28,7 +28,44 @@
 #include <iostream>
 #include <fstream>
 
+#ifdef PLATFORM_X8
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <unistd.h>
+#include <dirent.h>
+#endif
+
 using namespace std;
+
+#ifdef PLATFORM_X8
+static int openX8Input()
+{
+	/* Prefer the x8-input evdev node; fall back to event0. */
+	for (int i = 0; i < 16; i++) {
+		char namepath[64];
+		snprintf(namepath, sizeof(namepath),
+				"/sys/class/input/event%d/device/name", i);
+		FILE *f = fopen(namepath, "r");
+		if (!f)
+			continue;
+		char name[64] = {0};
+		bool isX8 = fgets(name, sizeof(name), f)
+				&& strstr(name, "x8-input") != NULL;
+		fclose(f);
+		if (!isX8)
+			continue;
+		char devpath[32];
+		snprintf(devpath, sizeof(devpath), "/dev/input/event%d", i);
+		int fd = open(devpath, O_RDONLY | O_NONBLOCK);
+		if (fd >= 0)
+			return fd;
+	}
+	return open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
+}
+#endif
 
 bool InputManager::init(Menu *menu)
 {
@@ -61,6 +98,11 @@ InputManager::InputManager(GMenu2X& gmenu2x, PowerSaver& powerSaver)
 	: gmenu2x(gmenu2x)
 	, powerSaver(powerSaver)
 {
+#ifdef PLATFORM_X8
+	x8InputFd = openX8Input();
+	if (x8InputFd < 0)
+		WARNING("X8: unable to open evdev input device\n");
+#endif
 #ifndef SDL_JOYSTICK_DISABLED
 	int i;
 
@@ -83,6 +125,10 @@ InputManager::InputManager(GMenu2X& gmenu2x, PowerSaver& powerSaver)
 
 InputManager::~InputManager()
 {
+#ifdef PLATFORM_X8
+	if (x8InputFd >= 0)
+		close(x8InputFd);
+#endif
 #ifndef SDL_JOYSTICK_DISABLED
 	for (auto it : joysticks)
 		SDL_JoystickClose(it.joystick);
@@ -141,6 +187,36 @@ bool InputManager::readConfFile(const string &conffile) {
 	}
 }
 
+#ifdef PLATFORM_X8
+bool InputManager::pollX8Button(Button *button) {
+	if (x8InputFd < 0)
+		return false;
+
+	struct input_event ev;
+	while (read(x8InputFd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
+		if (ev.type != EV_KEY || (ev.value != 1 && ev.value != 2))
+			continue;
+		switch (ev.code) {
+			case KEY_UP:     *button = UP; return true;
+			case KEY_DOWN:   *button = DOWN; return true;
+			case KEY_LEFT:   *button = LEFT; return true;
+			case KEY_RIGHT:  *button = RIGHT; return true;
+			case BTN_A:      *button = ACCEPT; return true;
+			case BTN_B:      *button = CANCEL; return true;
+			case BTN_X:      *button = MENU; return true;
+			case BTN_Y:      *button = SETTINGS; return true;
+			case BTN_TL:     *button = ALTLEFT; return true;
+			case BTN_TR:     *button = ALTRIGHT; return true;
+			case BTN_SELECT: *button = MENU; return true;
+			case BTN_START:  *button = SETTINGS; return true;
+			case BTN_MODE:   *button = MENU; return true;
+			default: break;
+		}
+	}
+	return false;
+}
+#endif
+
 InputManager::Button InputManager::waitForPressedButton() {
 	Button button;
 	while (!getButton(&button, true));
@@ -174,11 +250,28 @@ bool InputManager::getButton(Button *button, bool wait) {
 		SDL_JoystickUpdate();
 #endif
 
+#ifdef PLATFORM_X8
+	if (pollX8Button(button))
+		return true;
+#endif
+
 	SDL_Event event;
+#ifdef PLATFORM_X8
+	if (wait) {
+		while (!SDL_PollEvent(&event)) {
+			if (pollX8Button(button))
+				return true;
+			usleep(10000);
+		}
+	} else if (!SDL_PollEvent(&event)) {
+		return false;
+	}
+#else
 	if (wait)
 		SDL_WaitEvent(&event);
 	else if (!SDL_PollEvent(&event))
 		return false;
+#endif
 
 	bool is_kb = false, is_js = false;
 	switch(event.type) {
