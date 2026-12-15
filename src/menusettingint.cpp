@@ -109,6 +109,8 @@ void MenuSettingInt::setValue(int value)
 	ss << *_value;
 	strvalue = "";
 	ss >> strvalue;
+	if (onChange)
+		onChange(*_value);
 }
 
 int MenuSettingInt::value()

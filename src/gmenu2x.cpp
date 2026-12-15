@@ -783,10 +783,15 @@ void GMenu2X::showSettings() {
 			tr["Logs the output of the links. Use the Log Viewer to read them."],
 			&confInt["outputLogs"])));
 #ifdef PLATFORM_X8
-	sd.addSetting(unique_ptr<MenuSetting>(new MenuSettingInt(
+	auto backlightSetting = new MenuSettingInt(
 			*this, tr["Backlight"],
 			tr["Set LCD backlight"],
-			&confInt["backlight"], 10, 100, 10)));
+			&confInt["backlight"], 10, 100, 10);
+	backlightSetting->setOnChange([this](int value) {
+		if (setBacklight(value) == 0)
+			setBacklight(50);
+	});
+	sd.addSetting(unique_ptr<MenuSetting>(backlightSetting));
 #endif
 	sd.addSetting(unique_ptr<MenuSetting>(new MenuSettingInt(
 			*this, tr["Screen Timeout"],

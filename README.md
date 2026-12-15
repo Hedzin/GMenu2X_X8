@@ -28,9 +28,12 @@ Work in progress. Implemented in branch `x8-port`:
 - X8 evdev input resets the screen blank timer; `backlightTimeout=60` in the
   default X8 config;
 - PWM backlight control via `/sys/class/backlight/backlight/brightness`
-  (levels 1..10, default 70%). `Settings > Backlight` changes brightness in
-  10% steps and keeps the MiyooCFW-compatible `/mnt/.backlight.conf` in sync;
-  the screen timeout blanks the PWM backlight and any keypress restores it;
+  (levels 1..10, default 70%). The DTB uses a 1 kHz PWM period (LT1937 SHDN
+  dimming is specified for 1..10 kHz; 20 kHz produced no visible dimming).
+  `Settings > Backlight` changes brightness in 10% steps with immediate live
+  preview (via a `MenuSettingInt` change callback) and keeps the
+  MiyooCFW-compatible `/mnt/.backlight.conf` in sync; the screen timeout
+  blanks the PWM backlight and any keypress restores it;
 - MiyooCFW-style `Power` action in the `settings` section: `A` = Poweroff,
   `R` = Reboot, `B` = Cancel. `shutdownOS()` saves config/selections and
   executes `/sbin/poweroff` or `/sbin/reboot` (sync → remount `/` read-only →

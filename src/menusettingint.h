@@ -23,6 +23,8 @@
 #include "menusetting.h"
 #include "inputmanager.h"
 
+#include <functional>
+
 class MenuSettingInt : public MenuSetting {
 private:
 	int originalValue;
@@ -30,6 +32,7 @@ private:
 	std::string strvalue;
 	int min, max;
 	int increment;
+	std::function<void(int)> onChange;
 
 	void inc();
 	void dec();
@@ -40,6 +43,11 @@ public:
 			const std::string &name, const std::string &description,
 			int *value, int min, int max, int increment = 1);
 	virtual ~MenuSettingInt() {}
+
+	MenuSettingInt* setOnChange(std::function<void(int)> callback) {
+		onChange = callback;
+		return this;
+	}
 
 	virtual bool handleButtonPress(InputManager::Button button);
 	virtual void draw(int valueX, int y, int h);
