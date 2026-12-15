@@ -34,8 +34,10 @@
 #include <cstring>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <signal.h>
 #include <unistd.h>
 #include <dirent.h>
+extern volatile sig_atomic_t gmenu2x_quitRequested;
 #endif
 
 using namespace std;
@@ -248,6 +250,15 @@ bool InputManager::pollButton(Button *button) {
 }
 
 bool InputManager::getButton(Button *button, bool wait) {
+#ifdef PLATFORM_X8
+	if (gmenu2x_quitRequested) {
+		if (wait) {
+			*button = QUIT;
+			return true;
+		}
+		return false;
+	}
+#endif
 	//TODO: when an event is processed, program a new event
 	//in some time, and when it occurs, do a key repeat
 
@@ -272,6 +283,12 @@ bool InputManager::getButton(Button *button, bool wait) {
 				powerSaver.resetScreenTimer();
 				return true;
 			}
+#ifdef PLATFORM_X8
+			if (gmenu2x_quitRequested) {
+				*button = QUIT;
+				return true;
+			}
+#endif
 			usleep(10000);
 		}
 	} else if (!SDL_PollEvent(&event)) {

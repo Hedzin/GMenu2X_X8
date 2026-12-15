@@ -28,6 +28,7 @@ Uint32 screenTimerCallback(Uint32 timeout, void *d) {
 PowerSaver::PowerSaver()
 	: screenState(false)
 	, screenTimeout(0)
+	, savedBrightness(8)
 	, screenTimer(nullptr)
 {
 	enableScreen();
@@ -71,8 +72,51 @@ void PowerSaver::removeScreenTimer() {
 	}
 }
 
+#ifdef PLATFORM_X8
+static const char *X8_BRIGHTNESS_PATH =
+	"/sys/class/backlight/backlight/brightness";
+
+static int x8GetBrightness() {
+	FILE *f = fopen(X8_BRIGHTNESS_PATH, "r");
+	if (!f)
+		return -1;
+	int value = -1;
+	if (fscanf(f, "%d", &value) != 1)
+		value = -1;
+	fclose(f);
+	return value;
+}
+
+static void x8PutBrightness(int value) {
+	FILE *f = fopen(X8_BRIGHTNESS_PATH, "w");
+	if (!f) {
+		WARNING("Failed to open '%s': %s\n", X8_BRIGHTNESS_PATH, strerror(errno));
+		return;
+	}
+	if (fprintf(f, "%d\n", value) < 0)
+		WARNING("Error writing '%s': %s\n", X8_BRIGHTNESS_PATH, strerror(errno));
+	fclose(f);
+}
+#endif
+
 #define SCREEN_BLANK_PATH "/sys/class/graphics/fb0/blank"
 void PowerSaver::setScreenBlanking(bool state) {
+#ifdef PLATFORM_X8
+	if (!state) {
+		int current = x8GetBrightness();
+		if (current > 0)
+			savedBrightness = current;
+		x8PutBrightness(0);
+	} else {
+		int current = x8GetBrightness();
+		if (current == 0)
+			x8PutBrightness(savedBrightness ? savedBrightness : 8);
+		else if (current > 0)
+			savedBrightness = current;
+	}
+	screenState = state;
+	return;
+#else
 	const char *path = SCREEN_BLANK_PATH;
 	const char *blank = state
 		? "0" /* FB_BLANK_UNBLANK */
@@ -89,6 +133,7 @@ void PowerSaver::setScreenBlanking(bool state) {
 		close(fd);
 	}
 	screenState = state;
+#endif
 }
 
 void PowerSaver::enableScreen() {

@@ -21,6 +21,7 @@ private:
 	bool screenState;
 	unsigned int screenTimeout;
 	unsigned int timeout_startms;
+	unsigned int savedBrightness;
 	SDL_TimerID screenTimer;
 
 	friend Uint32 screenTimerCallback(Uint32 timeout, void *d);

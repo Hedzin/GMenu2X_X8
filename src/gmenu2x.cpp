@@ -58,6 +58,10 @@
 #include <signal.h>
 
 #include <sys/statvfs.h>
+#ifdef PLATFORM_X8
+#include <sys/reboot.h>
+#include <sys/mount.h>
+#endif
 #include <errno.h>
 #include <limits.h>
 #include <cstring>
@@ -124,10 +128,16 @@ static const char *colorToString(enum color c)
 	return colorNames[c];
 }
 
-static void quit_all(int err) {
-	delete app;
-	SDL_Quit();
-	exit(err);
+volatile sig_atomic_t gmenu2x_quitRequested = 0;
+
+static void request_quit(int) {
+	gmenu2x_quitRequested = 1;
+}
+
+static void fatal_signal(int sig) {
+	const char msg[] = "X8: fatal signal\n";
+	(void)write(2, msg, sizeof(msg) - 1);
+	_exit(128 + sig);
 }
 
 const string GMenu2X::getHome()
@@ -150,9 +160,10 @@ int main(int /*argc*/, char * /*argv*/[]) {
 #endif
 	INFO("---- GMenu2X starting ----\n");
 
-	set_handler(SIGINT, &quit_all);
-	set_handler(SIGSEGV, &quit_all);
-	set_handler(SIGTERM, &quit_all);
+	gmenu2x_quitRequested = 0;
+	set_handler(SIGINT, &request_quit);
+	set_handler(SIGSEGV, &fatal_signal);
+	set_handler(SIGTERM, &request_quit);
 
 #ifdef PLATFORM_X8
 	char exe[PATH_MAX];
@@ -195,12 +206,15 @@ void GMenu2X::run() {
 	DEBUG("Starting main()\n");
 	menu->mainLoop();
 
+	INFO("X8: mainLoop returned, exiting cleanly\n");
 	app = nullptr;
 	Launcher *toLaunch = menu->toLaunch.release();
 	delete menu;
+	INFO("X8: GMenu2X deleted\n");
 
-	SDL_Quit();
 	unsetenv("SDL_FBCON_DONT_CLEAR");
+	SDL_Quit();
+	INFO("X8: SDL_Quit done\n");
 
 	if (toLaunch) {
 		toLaunch->exec();
@@ -246,6 +260,11 @@ GMenu2X::GMenu2X()
 	//load config data
 	readConfig();
 
+#ifdef PLATFORM_X8
+	if (setBacklight(confInt["backlight"]) == 0)
+		setBacklight(50);
+#endif
+
 	halfX = resX/2;
 	halfY = resY/2;
 	bottomBarIconY = resY-18;
@@ -256,7 +275,9 @@ GMenu2X::GMenu2X()
 	 * https://github.com/mthuurne/opendingux-buildroot/blob
 	 * 			/opendingux-2010.11/package/sdl/sdl-fbcon-clear-onexit.patch
 	 */
+#ifndef PLATFORM_X8
 	setenv("SDL_FBCON_DONT_CLEAR", "1", 0);
+#endif
 #ifdef PLATFORM_X8
 	// The X8 has no mouse and uses direct evdev input; avoid SDL fbcon
 	// attempting mouse open and VT switching (VT_WAITACTIVE can block).
@@ -320,8 +341,10 @@ GMenu2X::GMenu2X()
 }
 
 GMenu2X::~GMenu2X() {
+	INFO("X8: GMenu2X destructor begin\n");
 	fflush(NULL);
 	sc.clear();
+	INFO("X8: GMenu2X destructor sc cleared\n");
 
 #ifdef ENABLE_INOTIFY
 	delete monitor;
@@ -439,6 +462,12 @@ void GMenu2X::initMenu() {
 			bind(&GMenu2X::about, this),
 			tr["Info about GMenu2X"],
 			"skin:icons/about.png");
+#ifdef PLATFORM_X8
+	menu->addActionLink(settingIdx, tr["Power"],
+			bind(&GMenu2X::poweroffDialog, this),
+			tr["Power menu"],
+			"skin:icons/exit.png");
+#endif
 
 	menu->skinUpdated();
 	menu->orderLinks();
@@ -518,6 +547,9 @@ void GMenu2X::readConfig(string conffile) {
 	evalIntConf( confInt, "backlightTimeout", 15, 0,120 );
 	evalIntConf( confInt, "buttonRepeatRate", 10, 0, 20 );
 	evalIntConf( confInt, "videoBpp", 32, 16, 32 );
+#ifdef PLATFORM_X8
+	evalIntConf( confInt, "backlight", 70, 10, 100 );
+#endif
 
 	if (confStr["tvoutEncoding"] != "PAL") confStr["tvoutEncoding"] = "NTSC";
 	resX = constrain( confInt["resolutionX"], 320,1920 );
@@ -632,6 +664,9 @@ void GMenu2X::mainLoop() {
 		menu->selLinkApp()->selector(lastSelectorElement, lastSelectorDir);
 
 	while (true) {
+		if (gmenu2x_quitRequested)
+			break;
+
 		// Remove dismissed layers from the stack.
 		for (auto it = layers.begin(); it != layers.end(); ) {
 			if ((*it)->getStatus() == Layer::Status::DISMISSED) {
@@ -747,6 +782,12 @@ void GMenu2X::showSettings() {
 			*this, tr["Output logs"],
 			tr["Logs the output of the links. Use the Log Viewer to read them."],
 			&confInt["outputLogs"])));
+#ifdef PLATFORM_X8
+	sd.addSetting(unique_ptr<MenuSetting>(new MenuSettingInt(
+			*this, tr["Backlight"],
+			tr["Set LCD backlight"],
+			&confInt["backlight"], 10, 100, 10)));
+#endif
 	sd.addSetting(unique_ptr<MenuSetting>(new MenuSettingInt(
 			*this, tr["Screen Timeout"],
 			tr["Set screen's backlight timeout in seconds"],
@@ -757,6 +798,10 @@ void GMenu2X::showSettings() {
 			&confInt["buttonRepeatRate"], 0, 20)));
 
 	if (sd.exec()) {
+#ifdef PLATFORM_X8
+		if (setBacklight(confInt["backlight"]) == 0)
+			setBacklight(50);
+#endif
 #ifdef ENABLE_CPUFREQ
 		if (curMenuClock != confInt["menuClock"]) setClock(confInt["menuClock"]);
 #endif
@@ -924,6 +969,74 @@ void GMenu2X::changeWallpaper() {
 		writeConfig();
 	}
 }
+
+#ifdef PLATFORM_X8
+int GMenu2X::getBacklight() {
+	FILE *f = fopen("/sys/class/backlight/backlight/brightness", "r");
+	if (!f)
+		return 0;
+	int value = 0;
+	int ok = fscanf(f, "%d", &value);
+	fclose(f);
+	if (ok != 1 || value < 0 || value > 10)
+		return 0;
+	return value * 10;
+}
+
+int GMenu2X::setBacklight(int value) {
+	if (value < 10) value = 10;
+	if (value > 100) value = 100;
+	int lid = value / 10;
+	if (lid < 1) lid = 1;
+	if (lid > 10) lid = 10;
+
+	FILE *f = fopen("/sys/class/backlight/backlight/brightness", "w");
+	if (!f) {
+		WARNING("X8: unable to open backlight brightness: %s\n", strerror(errno));
+		return 0;
+	}
+	bool ok = fprintf(f, "%d\n", lid) > 0;
+	if (fclose(f) != 0)
+		ok = false;
+	if (!ok)
+		return 0;
+
+	/* Keep the MiyooCFW-compatible brightness file (1..10) in sync. */
+	f = fopen("/mnt/.backlight.conf", "w");
+	if (f) {
+		fprintf(f, "%d", lid);
+		fclose(f);
+	}
+	return lid * 10;
+}
+
+void GMenu2X::poweroffDialog() {
+	MessageBox mb(*this, tr["Poweroff or reboot the device?"], "skin:icons/exit.png");
+	mb.setButton(InputManager::ALTRIGHT, tr["Reboot"]);
+	mb.setButton(InputManager::ACCEPT, tr["Poweroff"]);
+	mb.setButton(InputManager::CANCEL, tr["Cancel"]);
+	int res = mb.exec();
+	if (res == InputManager::ACCEPT)
+		shutdownOS(true);
+	else if (res == InputManager::ALTRIGHT)
+		shutdownOS(false);
+}
+
+void GMenu2X::shutdownOS(bool poweroff) {
+	INFO("X8: %s requested\n", poweroff ? "poweroff" : "reboot");
+	saveSelection();
+	writeConfig();
+	sync();
+
+	const char *helper = poweroff ? "/sbin/poweroff" : "/sbin/reboot";
+	execl(helper, helper, (char *)NULL);
+	WARNING("X8: unable to exec %s: %s\n", helper, strerror(errno));
+	mount("/", "/", NULL, MS_REMOUNT | MS_RDONLY, NULL);
+	sync();
+	reboot(poweroff ? RB_POWER_OFF : RB_AUTOBOOT);
+	_exit(127);
+}
+#endif
 
 void GMenu2X::addLink() {
 	FileDialog fd(*this, tr["Select an application"], "sh,bin,py,elf,");

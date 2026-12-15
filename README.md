@@ -25,14 +25,29 @@ Work in progress. Implemented in branch `x8-port`:
   40×40 section icons, 140×112 link cells, 64px top bar, 34px bottom bar,
   rounded selection highlight, L/R section hints; layout adapted for X8
   (`iconSize`, `sectionIconSize`, scaled link sizes, description above bar);
-- X8 evdev input resets the screen blank timer; `backlightTimeout=0` in the
-  default X8 config until backlight control is implemented;
+- X8 evdev input resets the screen blank timer; `backlightTimeout=60` in the
+  default X8 config;
+- PWM backlight control via `/sys/class/backlight/backlight/brightness`
+  (levels 1..10, default 70%). `Settings > Backlight` changes brightness in
+  10% steps and keeps the MiyooCFW-compatible `/mnt/.backlight.conf` in sync;
+  the screen timeout blanks the PWM backlight and any keypress restores it;
+- MiyooCFW-style `Power` action in the `settings` section: `A` = Poweroff,
+  `R` = Reboot, `B` = Cancel. `shutdownOS()` saves config/selections and
+  executes `/sbin/poweroff` or `/sbin/reboot` (sync → remount `/` read-only →
+  `busybox poweroff/reboot -f`; with fallback to `reboot(2)`);
+- clean integer shutdown: SIGINT/SIGTERM only set a flag and are handled in
+  the main loop; SIGSEGV uses an async-signal-safe `_exit`. `SDL_FBCON_DONT_CLEAR`
+  is not set on X8 and is unset before `SDL_Quit()` to avoid an SDL 1.2 fbcon
+  `flip_address[1]` crash in `FB_VideoQuit` (the old kill path segfaulted);
 - faster software rotation via tiled transpose (benchmark on X8: 375 ms →
   56 ms per 800×480 flip) and instant section switching on X8 (the original
   ~110-frame slide animation was unusably slow on the ARM926);
-- deployed and tested on X8 hardware (kernel 6.12 #27): GMenu2X runs from
-  `/mnt/gmenu2x/gmenu2x`, renders the 800×480 UI rotated correctly and
-  updates continuously.
+- deployed and tested on X8 hardware (kernel 6.12 #28): autostart through
+  `/etc/main` from `/etc/inittab`, PWM backlight verified in sysfs/debugfs,
+  `/sbin/reboot` and clean SIGTERM respawn verified. `/etc/main` detaches
+  fbcon (`/sys/class/vtconsole/vtcon*/bind = 0`) before launching GMenu2X so
+  late kernel messages cannot draw over the directly mapped framebuffer; the
+  framebuffer UI is rendered at 800×480 rotated into the 480×800 panel.
 
 **SDL 1.2.15 X8 patch:** apply
 `patches/sdl-1.2.15-x8-nokeyboard.patch` before building SDL. It makes
@@ -42,8 +57,13 @@ switch is available) and lets `FB_EnterGraphicsMode()` return success without
 a keyboard fd. GMenu2X sets `SDL_NOKEYBOARD=1` on `PLATFORM_X8` because input
 is read directly from `/dev/input/event*` (`x8-input`).
 
-Still to do: physical button verification, backlight brightness/poweroff sysfs
-integration, buildroot integration, PWM/audio.
+Still to do: physical button verification of the Power menu and backlight
+settings on the device, buildroot integration, audio (PE11/LM4890), sections
+and applications.
+
+X8 rootfs startup files (`/etc/main`, `/etc/inittab`, `/etc/init.d/rcS`,
+`/sbin/poweroff`, `/sbin/reboot`) live in the sibling `Hedzin/MiyooCFW` fork
+under `rootfs-x8/`.
 
 Build on PC/WSL:
 

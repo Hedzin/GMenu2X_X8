@@ -130,3 +130,10 @@ This usually speeds up the application at the cost of stability=Это обыч�
 Gamma (default: 0)=Гамма (стандарт: 0)
 Gamma value to set when launching this link=Значение гаммы при запуске этой ссылки
 
+Power=Питание
+Power menu=Меню питания
+Poweroff=Выключить
+Reboot=Перезагрузить
+Poweroff or reboot the device?=Выключить или перезагрузить устройство?
+Backlight=Подсветка
+Set LCD backlight=Установить яркость подсветки

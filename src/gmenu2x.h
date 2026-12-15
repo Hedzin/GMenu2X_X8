@@ -174,6 +174,12 @@ public:
 	void about();
 	void viewLog();
 	void changeWallpaper();
+#ifdef PLATFORM_X8
+	int getBacklight();
+	int setBacklight(int value);
+	void poweroffDialog();
+	void shutdownOS(bool poweroff = true);
+#endif
 
 #ifdef ENABLE_CPUFREQ
 	void setClock(unsigned mhz);
