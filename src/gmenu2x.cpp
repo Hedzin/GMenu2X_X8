@@ -262,6 +262,10 @@ GMenu2X::GMenu2X()
 	readConfig();
 
 #ifdef PLATFORM_X8
+	if (setColmod(confStr["colmod"]) == 0)
+		confStr["colmod"] = "0x55";
+	if (setGamma(confStr["gamma"]) == 0)
+		confStr["gamma"] = "x8";
 	if (setBacklight(confInt["backlight"]) == 0)
 		setBacklight(50);
 	// MiyooCFW convention: /mnt/.volume.conf holds the saved 0..9 level
@@ -566,6 +570,10 @@ void GMenu2X::readConfig(string conffile) {
 #ifdef PLATFORM_X8
 	evalIntConf( confInt, "backlight", 70, 10, 100 );
 	evalIntConf( confInt, "globalVolume", 70, 0, 90 );
+	if (confStr["colmod"] != "0x55" && confStr["colmod"] != "0x66")
+		confStr["colmod"] = "0x55";
+	if (confStr["gamma"] != "x8" && confStr["gamma"] != "nds")
+		confStr["gamma"] = "x8";
 #endif
 
 	if (confStr["tvoutEncoding"] != "PAL") confStr["tvoutEncoding"] = "NTSC";
@@ -817,6 +825,24 @@ void GMenu2X::showSettings() {
 		setVolume(value);
 	});
 	sd.addSetting(unique_ptr<MenuSetting>(volumeSetting));
+	static const vector<string> colmodChoices = { "0x55", "0x66" };
+	auto colmodSetting = new MenuSettingMultiString(
+			*this, tr["Panel COLMOD"],
+			tr["LCD panel color mode: RGB565 (0x55) or RGB666 (0x66)"],
+			&confStr["colmod"], &colmodChoices);
+	colmodSetting->setOnChange([this](const string &value) {
+		setColmod(value);
+	});
+	sd.addSetting(unique_ptr<MenuSetting>(colmodSetting));
+	static const vector<string> gammaChoices = { "x8", "nds" };
+	auto gammaSetting = new MenuSettingMultiString(
+			*this, tr["Panel gamma"],
+			tr["LCD panel gamma profile: x8 (stock) or nds"],
+			&confStr["gamma"], &gammaChoices);
+	gammaSetting->setOnChange([this](const string &value) {
+		setGamma(value);
+	});
+	sd.addSetting(unique_ptr<MenuSetting>(gammaSetting));
 #endif
 	sd.addSetting(unique_ptr<MenuSetting>(new MenuSettingInt(
 			*this, tr["Screen Timeout"],
@@ -829,6 +855,8 @@ void GMenu2X::showSettings() {
 
 	if (sd.exec()) {
 #ifdef PLATFORM_X8
+		setColmod(confStr["colmod"]);
+		setGamma(confStr["gamma"]);
 		if (setBacklight(confInt["backlight"]) == 0)
 			setBacklight(50);
 		setVolume(confInt["globalVolume"]);
@@ -1002,6 +1030,59 @@ void GMenu2X::changeWallpaper() {
 }
 
 #ifdef PLATFORM_X8
+int GMenu2X::setColmod(const string &value) {
+	string v = value;
+	if (v == "55" || v == "0x55")
+		v = "0x55";
+	else if (v == "66" || v == "0x66")
+		v = "0x66";
+	else
+		return 0;
+
+	FILE *f = fopen("/sys/devices/platform/panel/colmod", "w");
+	if (!f) {
+		WARNING("X8: unable to open panel colmod: %s\n", strerror(errno));
+		return 0;
+	}
+	bool ok = fprintf(f, "%s\n", v.c_str()) > 0;
+	if (fclose(f) != 0)
+		ok = false;
+	if (!ok)
+		return 0;
+
+	f = fopen("/mnt/.colmod.conf", "w");
+	if (f) {
+		fprintf(f, "%s", v.c_str());
+		fclose(f);
+	}
+	confStr["colmod"] = v;
+	return 1;
+}
+
+int GMenu2X::setGamma(const string &value) {
+	if (value != "x8" && value != "nds")
+		return 0;
+
+	FILE *f = fopen("/sys/devices/platform/panel/gamma", "w");
+	if (!f) {
+		WARNING("X8: unable to open panel gamma: %s\n", strerror(errno));
+		return 0;
+	}
+	bool ok = fprintf(f, "%s\n", value.c_str()) > 0;
+	if (fclose(f) != 0)
+		ok = false;
+	if (!ok)
+		return 0;
+
+	f = fopen("/mnt/.gamma.conf", "w");
+	if (f) {
+		fprintf(f, "%s", value.c_str());
+		fclose(f);
+	}
+	confStr["gamma"] = value;
+	return 1;
+}
+
 int GMenu2X::getBacklight() {
 	FILE *f = fopen("/sys/class/backlight/backlight/brightness", "r");
 	if (!f)

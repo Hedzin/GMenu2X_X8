@@ -24,6 +24,7 @@
 #include "inputmanager.h"
 
 #include <vector>
+#include <functional>
 
 class MenuSettingMultiString : public MenuSettingStringBase {
 private:
@@ -33,6 +34,7 @@ private:
 
 	const std::vector<std::string> *choices;
 	int selected;
+	std::function<void(const std::string &)> onChange;
 
 	void incSel();
 	void decSel();
@@ -44,6 +46,12 @@ public:
 			const std::string &name, const std::string &description,
 			std::string *value, const std::vector<std::string> *choices);
 	virtual ~MenuSettingMultiString() {};
+
+	MenuSettingMultiString* setOnChange(
+			std::function<void(const std::string &)> callback) {
+		onChange = callback;
+		return this;
+	}
 
 	virtual bool handleButtonPress(InputManager::Button button);
 };

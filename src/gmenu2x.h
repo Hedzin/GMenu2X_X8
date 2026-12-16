@@ -177,6 +177,8 @@ public:
 #ifdef PLATFORM_X8
 	int getBacklight();
 	int setBacklight(int value);
+	int setColmod(const std::string &value);
+	int setGamma(const std::string &value);
 	int getVolume();
 	int setVolume(int value);
 	void adjustVolume(int delta);

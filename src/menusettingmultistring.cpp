@@ -82,4 +82,6 @@ void MenuSettingMultiString::setSel(int sel)
 	}
 	selected = sel;
 	setValue((*choices)[sel]);
+	if (onChange)
+		onChange(*_value);
 }
