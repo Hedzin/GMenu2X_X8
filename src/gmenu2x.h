@@ -177,6 +177,9 @@ public:
 #ifdef PLATFORM_X8
 	int getBacklight();
 	int setBacklight(int value);
+	int getVolume();
+	int setVolume(int value);
+	void adjustVolume(int delta);
 	void poweroffDialog();
 	void shutdownOS(bool poweroff = true);
 #endif

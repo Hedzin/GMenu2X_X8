@@ -137,3 +137,5 @@ Reboot=Перезагрузить
 Poweroff or reboot the device?=Выключить или перезагрузить устройство?
 Backlight=Подсветка
 Set LCD backlight=Установить яркость подсветки
+Audio volume=Громкость звука
+Set the default audio volume=Устанавливает общую громкость звука

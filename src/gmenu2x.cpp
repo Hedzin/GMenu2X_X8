@@ -61,6 +61,7 @@
 #ifdef PLATFORM_X8
 #include <sys/reboot.h>
 #include <sys/mount.h>
+#include <fcntl.h>
 #endif
 #include <errno.h>
 #include <limits.h>
@@ -263,6 +264,21 @@ GMenu2X::GMenu2X()
 #ifdef PLATFORM_X8
 	if (setBacklight(confInt["backlight"]) == 0)
 		setBacklight(50);
+	// MiyooCFW convention: /mnt/.volume.conf holds the saved 0..9 level
+	// and is authoritative on boot (restored before the frontend runs on
+	// MiyooCFW by daemon; on X8 GMenu2X restores it at startup).
+	{
+		FILE *vf = fopen("/mnt/.volume.conf", "r");
+		int level = -1;
+		if (vf) {
+			if (fscanf(vf, "%d", &level) != 1)
+				level = -1;
+			fclose(vf);
+		}
+		if (level >= 0 && level <= 9)
+			confInt["globalVolume"] = level * 10;
+		setVolume(confInt["globalVolume"]);
+	}
 #endif
 
 	halfX = resX/2;
@@ -549,6 +565,7 @@ void GMenu2X::readConfig(string conffile) {
 	evalIntConf( confInt, "videoBpp", 32, 16, 32 );
 #ifdef PLATFORM_X8
 	evalIntConf( confInt, "backlight", 70, 10, 100 );
+	evalIntConf( confInt, "globalVolume", 70, 0, 90 );
 #endif
 
 	if (confStr["tvoutEncoding"] != "PAL") confStr["tvoutEncoding"] = "NTSC";
@@ -792,6 +809,14 @@ void GMenu2X::showSettings() {
 			setBacklight(50);
 	});
 	sd.addSetting(unique_ptr<MenuSetting>(backlightSetting));
+	auto volumeSetting = new MenuSettingInt(
+			*this, tr["Audio volume"],
+			tr["Set the default audio volume"],
+			&confInt["globalVolume"], 0, 90, 10);
+	volumeSetting->setOnChange([this](int value) {
+		setVolume(value);
+	});
+	sd.addSetting(unique_ptr<MenuSetting>(volumeSetting));
 #endif
 	sd.addSetting(unique_ptr<MenuSetting>(new MenuSettingInt(
 			*this, tr["Screen Timeout"],
@@ -806,6 +831,7 @@ void GMenu2X::showSettings() {
 #ifdef PLATFORM_X8
 		if (setBacklight(confInt["backlight"]) == 0)
 			setBacklight(50);
+		setVolume(confInt["globalVolume"]);
 #endif
 #ifdef ENABLE_CPUFREQ
 		if (curMenuClock != confInt["menuClock"]) setClock(confInt["menuClock"]);
@@ -1013,6 +1039,69 @@ int GMenu2X::setBacklight(int value) {
 		fclose(f);
 	}
 	return lid * 10;
+}
+
+int GMenu2X::getVolume() {
+	int fd = open("/dev/mixer", O_RDONLY);
+	if (fd >= 0) {
+		int v = 0;
+		if (ioctl(fd, MIXER_READ(SOUND_MIXER_ALTPCM), &v) == 0) {
+			close(fd);
+			int left = v & 0xff;
+			int level = (left * 9 + 50) / 100;
+			if (level < 0) level = 0;
+			if (level > 9) level = 9;
+			return level * 10;
+		}
+		close(fd);
+	}
+	FILE *f = fopen("/mnt/.volume.conf", "r");
+	if (f) {
+		int level = -1;
+		if (fscanf(f, "%d", &level) != 1)
+			level = -1;
+		fclose(f);
+		if (level >= 0 && level <= 9)
+			return level * 10;
+	}
+	return confInt["globalVolume"];
+}
+
+int GMenu2X::setVolume(int value) {
+	if (value < 0) value = 0;
+	if (value > 90) value = 90;
+	int level = (value + 5) / 10;
+	if (level < 0) level = 0;
+	if (level > 9) level = 9;
+
+	// Map the 10 MiyooCFW volume levels onto the F1C100s headphone DAC
+	// range (0..63) exposed by the kernel OSS mixer as ALTPCM ("Headphone").
+	int ossVol = (level * 100 + 4) / 9;
+	if (ossVol > 100) ossVol = 100;
+	if (level == 0) ossVol = 0;
+
+	int fd = open("/dev/mixer", O_RDWR);
+	if (fd >= 0) {
+		int v = ossVol | (ossVol << 8);
+		if (ioctl(fd, MIXER_WRITE(SOUND_MIXER_ALTPCM), &v) < 0)
+			WARNING("X8: unable to set mixer volume: %s\n", strerror(errno));
+		close(fd);
+	} else {
+		WARNING("X8: unable to open /dev/mixer: %s\n", strerror(errno));
+	}
+
+	FILE *f = fopen("/mnt/.volume.conf", "w");
+	if (f) {
+		fprintf(f, "%d", level);
+		fclose(f);
+	}
+
+	confInt["globalVolume"] = level * 10;
+	return confInt["globalVolume"];
+}
+
+void GMenu2X::adjustVolume(int delta) {
+	setVolume(confInt["globalVolume"] + delta);
 }
 
 void GMenu2X::poweroffDialog() {

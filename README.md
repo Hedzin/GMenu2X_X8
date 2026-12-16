@@ -34,6 +34,17 @@ Work in progress. Implemented in branch `x8-port`:
   preview (via a `MenuSettingInt` change callback) and keeps the
   MiyooCFW-compatible `/mnt/.backlight.conf` in sync; the screen timeout
   blanks the PWM backlight and any keypress restores it;
+- sound via the mainline F1C100s codec driver (kernel 6.12 #30, ALSA + OSS
+  emulation): `Settings > Audio volume` (0..90 in 10% steps, default 70)
+  adjusts the F1C100s headphone DAC volume through the OSS mixer
+  (`/dev/mixer`, `ALTPCM`, mapped to `Headphone Playback Volume` 0..63) with
+  immediate live preview, and keeps the MiyooCFW-compatible
+  `/mnt/.volume.conf` (0..9, default 7) in sync. The saved `.volume.conf` is
+  restored at startup. The X8 **VOL+ / VOL−** keys (`KEY_VOLUMEUP` /
+  `KEY_VOLUMEDOWN` from the `x8-input` evdev driver) adjust volume globally
+  while GMenu2X is running. SDL 1.2.15 must be built with OSS audio enabled
+  (`--enable-audio --enable-oss`, see below) so SDL applications and
+  emulators can output through `/dev/dsp`;
 - MiyooCFW-style `Power` action in the `settings` section: `A` = Poweroff,
   `R` = Reboot, `B` = Cancel. `shutdownOS()` saves config/selections and
   executes `/sbin/poweroff` or `/sbin/reboot` (sync → remount `/` read-only →
@@ -60,9 +71,11 @@ switch is available) and lets `FB_EnterGraphicsMode()` return success without
 a keyboard fd. GMenu2X sets `SDL_NOKEYBOARD=1` on `PLATFORM_X8` because input
 is read directly from `/dev/input/event*` (`x8-input`).
 
-Still to do: physical button verification of the Power menu and backlight
-settings on the device, buildroot integration, audio (PE11/LM4890), sections
-and applications.
+Still to do: physical button verification of the Power menu, backlight and
+volume keys on the device, buildroot integration, sections and applications,
+and global volume hotkeys while an application is running (MiyooCFW uses its
+`daemon` for this; the X8 fork currently handles `KEY_VOLUMEUP/DOWN` inside
+GMenu2X).
 
 X8 rootfs startup files (`/etc/main`, `/etc/inittab`, `/etc/init.d/rcS`,
 `/sbin/poweroff`, `/sbin/reboot`) live in the sibling `Hedzin/MiyooCFW` fork
@@ -89,7 +102,17 @@ autoreconf -fi
 make -j4
 ```
 
-Runtime needs `/usr/lib/libSDL-1.2.so.0`, `libSDL_ttf-2.0.so.0`,
+SDL 1.2.15 configure options used for the X8 OSS audio build:
+`--host=arm-linux-gnueabi --prefix=/usr --enable-audio --enable-oss
+--disable-alsa --disable-esd --disable-arts --disable-nas --disable-pulseaudio
+--enable-dummyaudio --disable-diskaudio --disable-cdrom
+--enable-video-fbcon --enable-video-dummy --disable-rpath` (plus the
+`--disable-video-*` options for unused backends). The X8 patch
+`patches/sdl-1.2.15-x8-nokeyboard.patch` must be applied before building SDL.
+SDL selects the `dsp` (OSS) audio driver and opens `/dev/dsp` from the kernel
+`SND_PCM_OSS`/`SND_MIXER_OSS` emulation.
+
+Runtime needs `/usr/lib/libSDL-1.2.so.0` (with OSS audio), `libSDL_ttf-2.0.so.0`,
 `libfreetype.so.6`, `libpng16.so.16`, `libz.so.1`, glibc/libstdc++ runtime
 in `/lib`, font at `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`, and data
 in `/usr/share/gmenu2x`; the binary lives in `/mnt/gmenu2x/gmenu2x` so its

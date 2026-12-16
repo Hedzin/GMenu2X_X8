@@ -200,6 +200,15 @@ bool InputManager::pollX8Button(Button *button) {
 	while (read(x8InputFd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
 		if (ev.type != EV_KEY || (ev.value != 1 && ev.value != 2))
 			continue;
+		if (ev.value == 1
+				&& (ev.code == KEY_VOLUMEUP || ev.code == KEY_VOLUMEDOWN)) {
+			gmenu2x.adjustVolume(ev.code == KEY_VOLUMEUP ? 10 : -10);
+			powerSaver.resetScreenTimer();
+			INFO("X8: volume key %s -> %d\n",
+					ev.code == KEY_VOLUMEUP ? "up" : "down",
+					gmenu2x.confInt["globalVolume"]);
+			continue;
+		}
 		Button mapped;
 		switch (ev.code) {
 			case KEY_UP:     mapped = UP; break;
