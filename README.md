@@ -56,7 +56,8 @@ Work in progress. Implemented in branch `x8-port`:
 - faster software rotation via tiled transpose (benchmark on X8: 375 ms →
   56 ms per 800×480 flip) and instant section switching on X8 (the original
   ~110-frame slide animation was unusably slow on the ARM926);
-- deployed and tested on X8 hardware (kernel 6.12 #28): autostart through
+- deployed and tested on X8 hardware (earlier UI/backlight/power work on
+  kernel 6.12 #28; audio integration on kernel 6.12 #30): autostart through
   `/etc/main` from `/etc/inittab`, PWM backlight verified in sysfs/debugfs,
   `/sbin/reboot` and clean SIGTERM respawn verified. `/etc/main` detaches
   fbcon (`/sys/class/vtconsole/vtcon*/bind = 0`) before launching GMenu2X so
