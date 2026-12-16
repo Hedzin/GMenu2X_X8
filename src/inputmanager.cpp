@@ -80,6 +80,11 @@ bool InputManager::init(Menu *menu)
 		buttonMap[i].kb_mapped = false;
 	}
 
+#ifdef PLATFORM_X8
+	/* X8 buttons are decoded directly from the kernel evdev device below;
+	 * do not load MiyooCFW input.conf (which targets /dev/miyoo_kbd). */
+	return true;
+#else
 	/* If a user-specified input.conf file exists, we load it;
 	 * otherwise, we load the default one. */
 	string input_file = gmenu2x.getHome() + "/input.conf";
@@ -94,6 +99,7 @@ bool InputManager::init(Menu *menu)
 	}
 
 	return true;
+#endif
 }
 
 InputManager::InputManager(GMenu2X& gmenu2x, PowerSaver& powerSaver)
@@ -192,11 +198,22 @@ bool InputManager::readConfFile(const string &conffile) {
 }
 
 #ifdef PLATFORM_X8
+/* 32-bit ARM kernel struct input_event is always 16 bytes (two 32-bit
+ * timeval fields). MiyooCFW's musl SDK uses 64-bit time_t, which makes the
+ * libc struct input_event 24 bytes, so decode the kernel ABI explicitly. */
+struct x8_raw_input_event {
+	int32_t tv_sec;
+	int32_t tv_usec;
+	uint16_t type;
+	uint16_t code;
+	int32_t value;
+} __attribute__((packed));
+
 bool InputManager::pollX8Button(Button *button) {
 	if (x8InputFd < 0)
 		return false;
 
-	struct input_event ev;
+	struct x8_raw_input_event ev;
 	while (read(x8InputFd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
 		if (ev.type != EV_KEY || (ev.value != 1 && ev.value != 2))
 			continue;
@@ -308,6 +325,24 @@ bool InputManager::getButton(Button *button, bool wait) {
 		SDL_WaitEvent(&event);
 	else if (!SDL_PollEvent(&event))
 		return false;
+#endif
+
+#ifdef PLATFORM_X8
+	/* X8: ignore SDL keyboard/joystick events. SDL reads the same
+	 * x8-input evdev node as a keyboard, which would double D-pad moves. */
+	switch (event.type) {
+		case SDL_KEYDOWN:
+		case SDL_KEYUP:
+#ifndef SDL_JOYSTICK_DISABLED
+		case SDL_JOYAXISMOTION:
+		case SDL_JOYBUTTONDOWN:
+		case SDL_JOYBUTTONUP:
+		case SDL_JOYHATMOTION:
+#endif
+			return false;
+		default:
+			break;
+	}
 #endif
 
 	bool is_kb = false, is_js = false;

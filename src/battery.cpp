@@ -14,12 +14,30 @@
  * @return A number representing battery charge: 0 means fully discharged,
  * 5 means fully charged, 6 represents running on external power.
  */
+#if defined(PLATFORM_X8)
+static FILE *openPowerFile(const char *name)
+{
+	static const char *const dirs[] = {
+		"/sys/class/power_supply/miyoo-battery",
+		"/sys/class/power_supply/x8-battery",
+	};
+	for (unsigned int i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+		char path[160];
+		snprintf(path, sizeof(path), "%s/%s", dirs[i], name);
+		FILE *f = fopen(path, "r");
+		if (f)
+			return f;
+	}
+	return NULL;
+}
+#endif
+
 static unsigned short getBatteryLevel()
 {
 	FILE *batteryHandle = NULL, *usbHandle = NULL;
 
 #if defined(PLATFORM_X8)
-	usbHandle = fopen("/sys/class/power_supply/x8-battery/status", "r");
+	usbHandle = openPowerFile("status");
 	if (usbHandle) {
 		char status[32] = {0};
 		bool charging = fscanf(usbHandle, "%31s", status) == 1
@@ -42,7 +60,7 @@ static unsigned short getBatteryLevel()
 	}
 
 #if defined(PLATFORM_X8)
-	batteryHandle = fopen("/sys/class/power_supply/x8-battery/capacity", "r");
+	batteryHandle = openPowerFile("capacity");
 #elif defined(PLATFORM_A320) || defined(PLATFORM_GCW0) || defined(PLATFORM_NANONOTE)
 	batteryHandle = fopen("/sys/class/power_supply/battery/capacity", "r");
 #endif
