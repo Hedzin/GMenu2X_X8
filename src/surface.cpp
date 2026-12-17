@@ -377,6 +377,33 @@ static void rotateX8(const SDL_Surface *src, SDL_Surface *dst)
 				}
 			}
 		}
+	} else if (srcBpp == 2 && dstBpp == 2) {
+		const int srcW = src->w;
+		const int srcH = src->h;
+		const int dstH = dst->h;
+		const int srcPitch = src->pitch / 2;
+		const int dstPitch = dst->pitch / 2;
+		const Uint16 * __restrict__ srcPixels =
+			static_cast<const Uint16 *>(src->pixels);
+		Uint16 * __restrict__ dstPixels =
+			static_cast<Uint16 *>(dst->pixels);
+
+		const int tile = 32;
+		for (int lx0 = 0; lx0 < srcW; lx0 += tile) {
+			const int lx1 = min(lx0 + tile, srcW);
+			for (int ly0 = 0; ly0 < srcH; ly0 += tile) {
+				const int ly1 = min(ly0 + tile, srcH);
+				for (int lx = lx0; lx < lx1; lx++) {
+					Uint16 * __restrict__ dstRow =
+						dstPixels + (dstH - 1 - lx) * dstPitch;
+					const Uint16 * __restrict__ srcCol =
+						srcPixels + lx;
+					for (int ly = ly0; ly < ly1; ly++) {
+						dstRow[ly] = srcCol[ly * srcPitch];
+					}
+				}
+			}
+		}
 	} else {
 		const int dstH = dst->h;
 		const int dstW = dst->w;
@@ -414,6 +441,8 @@ unique_ptr<OutputSurface> OutputSurface::open(
 #ifdef PLATFORM_X8
 	const int panelWidth = 480;
 	const int panelHeight = 800;
+	// The X8 DRM fbdev is RGB565 (16bpp); ignore a stale videoBpp=32 in config.
+	bitsPerPixel = 16;
 	if (width == panelHeight && height == panelWidth) {
 		// Request the native panel mode and draw into a landscape shadow surface.
 		SDL_Surface *video = SDL_SetVideoMode(
