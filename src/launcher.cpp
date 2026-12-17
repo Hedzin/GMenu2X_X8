@@ -61,7 +61,7 @@ void Launcher::exec()
 
 	vector<const char *> args;
 	args.reserve(commandLine.size() + 1);
-	for (auto arg : commandLine) {
+	for (const auto &arg : commandLine) {
 		args.push_back(arg.c_str());
 	}
 	args.push_back(nullptr);
