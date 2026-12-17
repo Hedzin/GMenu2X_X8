@@ -228,19 +228,22 @@ bool InputManager::pollX8Button(Button *button) {
 		}
 		Button mapped;
 		switch (ev.code) {
-			case KEY_UP:     mapped = UP; break;
-			case KEY_DOWN:   mapped = DOWN; break;
-			case KEY_LEFT:   mapped = LEFT; break;
-			case KEY_RIGHT:  mapped = RIGHT; break;
-			case BTN_A:      mapped = ACCEPT; break;
-			case BTN_B:      mapped = CANCEL; break;
-			case BTN_X:      mapped = MENU; break;
-			case BTN_Y:      mapped = SETTINGS; break;
-			case BTN_TL:     mapped = ALTLEFT; break;
-			case BTN_TR:     mapped = ALTRIGHT; break;
-			case BTN_SELECT: mapped = MENU; break;
-			case BTN_START:  mapped = SETTINGS; break;
-			case BTN_MODE:   mapped = MENU; break;
+			case KEY_UP:        mapped = UP; break;
+			case KEY_DOWN:      mapped = DOWN; break;
+			case KEY_LEFT:      mapped = LEFT; break;
+			case KEY_RIGHT:     mapped = RIGHT; break;
+			/* Miyoo-compatible keycodes emitted by x8-input */
+			case KEY_LEFTALT:   mapped = ACCEPT; break;
+			case KEY_LEFTCTRL:  mapped = CANCEL; break;
+			case KEY_LEFTSHIFT: mapped = MENU; break;
+			case KEY_SPACE:     mapped = SETTINGS; break;
+			case KEY_TAB:       mapped = ALTLEFT; break;
+			case KEY_BACKSPACE: mapped = ALTRIGHT; break;
+			case KEY_PAGEUP:    mapped = ALTLEFT; break;
+			case KEY_PAGEDOWN:  mapped = ALTRIGHT; break;
+			case KEY_ESC:       mapped = MENU; break;
+			case KEY_ENTER:     mapped = SETTINGS; break;
+			case KEY_RIGHTCTRL: mapped = MENU; break;
 			default: continue;
 		}
 		INFO("X8: evdev code %u -> button %d\n", ev.code, (int)mapped);
