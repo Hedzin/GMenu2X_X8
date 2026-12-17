@@ -287,13 +287,15 @@ const string &LinkApp::searchIcon() {
 		return iconPath;
 
 	string execicon = exec;
-	string::size_type pos = exec.rfind(".");
-	if (pos != string::npos) execicon = exec.substr(0,pos);
+	string::size_type slash = exec.rfind("/");
+	string::size_type dot = exec.rfind(".");
+	if (dot != string::npos && (slash == string::npos || dot > slash))
+		execicon = exec.substr(0, dot);
 	execicon += ".png";
 	string exectitle = execicon;
-	pos = execicon.rfind("/");
+	string::size_type pos = execicon.rfind("/");
 	if (pos != string::npos)
-		string exectitle = execicon.substr(pos+1,execicon.length());
+		exectitle = execicon.substr(pos + 1, execicon.length());
 
 	if (!gmenu2x.sc.getSkinFilePath("icons/"+exectitle).empty())
 		iconPath = gmenu2x.sc.getSkinFilePath("icons/"+exectitle);
